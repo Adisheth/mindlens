@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>MindLens · AI Mental Health Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"/>
+</head>
+<body>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+
+<!-- ══ HIGH RISK POPUP ══════════════════════════════════════════════════════ -->
+{% if result and result.risk_level == 'high' %}
+<div class="popup-overlay" id="popupOverlay">
+  <div class="popup-box">
+    <button class="popup-close" onclick="closePopup()">✕</button>
+    <div class="popup-header">
+      <span class="popup-emoji">💙</span>
+      <h2>We see you. You're not alone.</h2>
+      <p>Your score suggests you may be going through a difficult time. That takes real courage to acknowledge.</p>
+    </div>
+    <div class="popup-cards">
+      {% for card in result.friendly_cards %}
+      <div class="popup-card">
+        <span class="pc-icon">{{ card.icon }}</span>
+        <div>
+          <strong>{{ card.title }}</strong>
+          <p>{{ card.body }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if result.recs %}
+      {% for rec in result.recs %}
+        {% if rec.resources is defined %}
+        <div class="popup-hotlines">
+          <div class="ph-label">📞 Helplines available right now</div>
+          {% for name, num, hours in rec.resources %}
+          <div class="hotline-row">
+            <strong>{{ name }}</strong>
+            <span class="hotline-num">{{ num }}</span>
+            <span class="hotline-hours">{{ hours }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+    <button class="popup-btn" onclick="closePopup()">I've read this — continue to results</button>
+  </div>
+</div>
+{% endif %}
+
+<div class="layout">
+  <!-- ══ SIDEBAR ══ -->
+  <aside class="sidebar">
+    <div class="logo">
+      <span class="logo-icon">◎</span>
+      <span class="logo-text">MindLens</span>
+    </div>
+    <nav class="sidenav">
+      <a class="nav-item active" data-section="analyze">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Analyze
+      </a>
+      <a class="nav-item" data-section="trends">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Trends
+      </a>
+      <a class="nav-item" data-section="xai">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>Explainability
+      </a>
+      <a class="nav-item" data-section="modelinfo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Model Info
+      </a>
+      <a class="nav-item" data-section="privacy">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Privacy
+      </a>
+    </nav>
+
+    {% if history %}
+    <div class="streak-card">
+      <div class="streak-num">{{ history|length }}</div>
+      <div class="streak-label">entries · {{ username }}</div>
+      {% if trend_stats and trend_stats.streak is defined and trend_stats.streak > 1 %}
+      <div class="streak-fire">🔥 {{ trend_stats.streak }} low-risk streak</div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="sidebar-footer">
+      <div class="model-badge"><span class="badge-dot"></span>Acc {{ model_stats.accuracy }}%</div>
+      <div class="user-row">
+        <span class="user-name">👤 {{ username }}</span>
+        <a href="/logout" class="logout-btn">Sign out</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══ MAIN ══ -->
+  <main class="main">
+
+    <!-- ANALYZE -->
+    <section id="analyze" class="section active">
+      <div class="section-header">
+        <h2>Analyze Text</h2>
+        <p>Write freely — processed locally, never saved permanently.</p>
+      </div>
+
+      <div class="analyze-center">
+        <!-- Input card (full width, centered) -->
+        <div class="card input-card">
+          <div class="card-label">Your thoughts</div>
+          <form action="/predict" method="post">
+            <textarea name="text" id="thoughtInput"
+              placeholder="How are you feeling today? Write anything on your mind..."
+              required>{{ text }}</textarea>
+            <div class="input-meta">
+              <span id="wordCount">0 words</span>
+              {% if result and result.pii_found %}<span class="pii-badge">🔒 PII redacted</span>{% endif %}
+              {% if result and result.factors.crisis_flag %}<span class="crisis-badge">⚠ Crisis keywords detected</span>{% endif %}
+            </div>
+            <button type="submit" class="btn-primary">
+              <span>Analyze</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </form>
+        </div>
+
+        {% if result %}
+        <!-- Risk score (centered below input) -->
+        <div class="risk-result-row">
+          <div class="risk-score-block risk-{{ result.risk_level }}">
+            <div class="rsb-label">Depression Risk</div>
+            <div class="rsb-score">{{ result.probability }}%</div>
+            <div class="rsb-badge">{{ result.risk }}</div>
+            <div class="rsb-gauge">
+              <svg viewBox="0 0 240 130" width="240">
+                <path d="M 24 120 A 92 92 0 0 1 216 120" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="16" stroke-linecap="round"/>
+                <path d="M 24 120 A 92 92 0 0 1 216 120" fill="none" stroke="rgba(255,255,255,0.88)" stroke-width="16" stroke-linecap="round"
+                      stroke-dasharray="289"
+                      stroke-dashoffset="{{ (289 - (289 * result.probability / 100))|round(2) }}"
+                      class="gauge-arc"/>
+              </svg>
+            </div>
+            {% if result.factors.dominant_emotion != 'neutral' %}
+            <span class="dominant-chip">{{ result.factors.dominant_emotion }}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Multi-factor (full width) -->
+        <div class="card">
+          <div class="card-label">Multi-Factor Analysis</div>
+          <div class="factors-grid">
+            <div class="factor">
+              <div class="factor-col-wrap">
+                <div class="factor-col" style="height:{{ result.factors.sentiment_pct }}%; background:{% if result.factors.sentiment_norm >= 0 %}#10b981{% else %}#ef4444{% endif %}"></div>
+              </div>
+              <div class="factor-name">Sentiment</div>
+              <div class="factor-val">{% if result.factors.sentiment_norm >= 0 %}+{% endif %}{{ result.factors.sentiment_norm }}</div>
+            </div>
+            <div class="factor">
+              <div class="factor-col-wrap">
+                <div class="factor-col" style="height:{{ result.factors.length_pct }}%; background:#818cf8"></div>
+              </div>
+              <div class="factor-name">Depth</div>
+              <div class="factor-val">{{ result.factors.word_count }}w</div>
+            </div>
+            <div class="factor">
+              <div class="factor-col-wrap">
+                <div class="factor-col" style="height:{{ [result.factors.isolation_score * 20, 100]|min }}%; background:#f97316"></div>
+              </div>
+              <div class="factor-name">Isolation</div>
+              <div class="factor-val">{% if result.factors.isolation_score == 0 %}None{% elif result.factors.isolation_score <= 2 %}Mild{% else %}High{% endif %}</div>
+            </div>
+            <div class="factor">
+              <div class="factor-col-wrap">
+                <div class="factor-col" style="height:{% if result.factors.has_coping %}85{% else %}8{% endif %}%; background:#06b6d4"></div>
+              </div>
+              <div class="factor-name">Coping</div>
+              <div class="factor-val">{% if result.factors.has_coping %}Active{% else %}—{% endif %}</div>
+            </div>
+            <div class="factor">
+              <div class="factor-col-wrap">
+                <div class="factor-col" style="height:{{ [result.factors.negations * 15, 100]|min }}%; background:#a855f7"></div>
+              </div>
+              <div class="factor-name">Negations</div>
+              <div class="factor-val">{{ result.factors.negations }}</div>
+            </div>
+            <div class="factor">
+              <div class="factor-col-wrap">
+                <div class="factor-col" style="height:{% if result.factors.crisis_flag %}100{% else %}5{% endif %}%; background:#ef4444"></div>
+              </div>
+              <div class="factor-name">Crisis</div>
+              <div class="factor-val">{% if result.factors.crisis_flag %}⚠ Yes{% else %}Clear{% endif %}</div>
+            </div>
+          </div>
+          {% if result.factors.coping_hits %}
+          <div class="factor-detail-row">
+            <span class="fdl">Coping detected:</span>
+            {% for w in result.factors.coping_hits %}<span class="chip chip-green">{{ w }}</span>{% endfor %}
+          </div>
+          {% endif %}
+          {% if result.factors.iso_hits %}
+          <div class="factor-detail-row">
+            <span class="fdl">Isolation language:</span>
+            {% for w in result.factors.iso_hits %}<span class="chip chip-orange">{{ w }}</span>{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Recommendations (only non-crisis for inline, crisis was in popup) -->
+        {% if result.risk_level != 'high' %}
+        <div class="card">
+          <div class="card-label">Personalized Recommendations</div>
+          <div class="recs-list">
+            {% for rec in result.recs %}
+            <div class="rec-item rec-{{ rec.type }}">
+              <span class="rec-icon">{{ rec.icon }}</span>
+              <div class="rec-body"><p>{{ rec.text }}</p></div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% else %}
+        <div class="card high-risk-note">
+          <div class="hrn-inner">
+            <span class="hrn-icon">💙</span>
+            <div>
+              <strong>Friendly advice was shown in the popup above.</strong>
+              <p>You can re-read it anytime by clicking the button below.</p>
+            </div>
+          </div>
+          <button class="btn-reopen" onclick="openPopup()">💙 Re-open Support Cards</button>
+        </div>
+        {% endif %}
+
+        <div class="info-bar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          For educational &amp; self-reflection use only — <strong>not</strong> a medical diagnosis.
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- TRENDS -->
+    <section id="trends" class="section">
+      <div class="section-header">
+        <h2>Mental Health Trends</h2>
+        <p>Your full history across sessions (stored in memory while server runs).</p>
+      </div>
+      {% if history and history|length >= 2 %}
+      <div class="stats-row">
+        <div class="card stat-card"><div class="stat-n">{{ trend_stats.total }}</div><div class="stat-l">Total Entries</div></div>
+        <div class="card stat-card"><div class="stat-n">{{ trend_stats.avg }}%</div><div class="stat-l">Overall Avg</div></div>
+        <div class="card stat-card"><div class="stat-n" style="color:#10b981">{{ trend_stats.best }}%</div><div class="stat-l">Best Score</div></div>
+        <div class="card stat-card"><div class="stat-n" style="color:#ef4444">{{ trend_stats.worst }}%</div><div class="stat-l">Highest Risk</div></div>
+        <div class="card stat-card"><div class="stat-n" style="color:#10b981">{{ trend_stats.low_days }}</div><div class="stat-l">Low-Risk Entries</div></div>
+        {% if trend_stats.streak > 1 %}<div class="card stat-card"><div class="stat-n">🔥{{ trend_stats.streak }}</div><div class="stat-l">Current Streak</div></div>{% endif %}
+      </div>
+      <div class="card">
+        <div class="card-label">Risk Score Over Time · 4-entry moving average</div>
+        <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Entry Log</div>
+        <table class="hist-table">
+          <thead><tr><th>#</th><th>Time</th><th>Risk Score</th><th>Level</th><th>Words</th><th>Sentiment</th></tr></thead>
+          <tbody>
+          {% for h in history|reverse %}
+          <tr>
+            <td class="muted">{{ loop.revindex }}</td>
+            <td>{{ h.date }} {{ h.time }}</td>
+            <td><div class="ibar"><div class="ibar-fill risk-fill-{{ h.risk_level }}" style="width:{{ h.probability }}%"></div><span>{{ h.probability }}%</span></div></td>
+            <td><span class="badge-{{ h.risk_level }}">{{ h.risk_level }}</span></td>
+            <td class="muted">{{ h.word_count }}</td>
+            <td class="muted">{% if h.sentiment >= 0 %}+{% endif %}{{ h.sentiment }}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <button class="btn-ghost" id="clearBtn">🗑 Clear History</button>
+      </div>
+      {% else %}
+      <div class="card empty-state"><div class="es-icon">◎</div><p>Analyze at least 2 texts to see your trend chart.</p></div>
+      {% endif %}
+    </section>
+
+    <!-- XAI -->
+    <section id="xai" class="section">
+      <div class="section-header"><h2>Explainability Dashboard</h2><p>See exactly which words drove the model's prediction.</p></div>
+      {% if result %}
+      <div class="card">
+        <div class="card-label">Top Influencing Words — TF-IDF Weights</div>
+        <div class="xai-list">
+          {% for item in result.xai_words %}
+          <div class="xai-row">
+            <span class="xai-rank muted">{{ loop.index }}</span>
+            <span class="xai-word">{{ item.word }}</span>
+            <div class="xai-track"><div class="xai-fill" style="width:0%" data-target="{{ [item.pct,100]|min }}"></div></div>
+            <span class="xai-val">{{ item.weight }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        <p class="xai-note">TF-IDF measures how unique and frequent each word is in your text relative to the training corpus. Higher weight = more influence on the prediction.</p>
+      </div>
+      <div class="card">
+        <div class="card-label">Model Pipeline</div>
+        <div class="flow-diagram">
+          <div class="flow-step"><div class="flow-icon">📝</div><div class="flow-label">Your Text</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step"><div class="flow-icon">🔒</div><div class="flow-label">PII Redaction</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step"><div class="flow-icon">🔢</div><div class="flow-label">TF-IDF<br>20k features · 1–2 grams</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step"><div class="flow-icon">🧠</div><div class="flow-label">LR + LinearSVC<br>Ensemble</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step"><div class="flow-icon">📊</div><div class="flow-label">Risk Score +<br>Multi-Factor</div></div>
+        </div>
+      </div>
+      {% else %}
+      <div class="card empty-state"><div class="es-icon">◎</div><p>Analyze some text first to see the explainability breakdown.</p></div>
+      {% endif %}
+    </section>
+
+    <!-- MODEL INFO -->
+    <section id="modelinfo" class="section">
+      <div class="section-header"><h2>Model Information</h2><p>Training details, performance metrics, and methodology.</p></div>
+      <div class="stats-row">
+        <div class="card stat-card"><div class="stat-n" style="color:#10b981">{{ model_stats.accuracy }}%</div><div class="stat-l">Accuracy</div></div>
+        <div class="card stat-card"><div class="stat-n" style="color:#818cf8">{{ model_stats.f1 }}%</div><div class="stat-l">F1 Score</div></div>
+        <div class="card stat-card"><div class="stat-n" style="color:#06b6d4">{{ model_stats.auc }}%</div><div class="stat-l">ROC-AUC</div></div>
+        <div class="card stat-card"><div class="stat-n">{{ model_stats.samples }}</div><div class="stat-l">Training Samples</div></div>
+        <div class="card stat-card"><div class="stat-n">20k</div><div class="stat-l">TF-IDF Features</div></div>
+      </div>
+      <div class="insights-grid">
+        <div class="card insight-block"><div class="ib-icon">🧠</div><h3>Architecture</h3><p>Weighted ensemble — Logistic Regression (60%) + Calibrated LinearSVC (40%). Trained on 7,731 Reddit posts from r/depression and neutral subreddits.</p></div>
+        <div class="card insight-block"><div class="ib-icon">📊</div><h3>Score Ranges</h3><p><strong style="color:#10b981">0–39%</strong> Low Risk — stable patterns.<br><strong style="color:#f59e0b">40–69%</strong> Moderate — some distress markers.<br><strong style="color:#ef4444">70–100%</strong> High Risk — please seek support.</p></div>
+        <div class="card insight-block"><div class="ib-icon">⚡</div><h3>Feature Engineering</h3><p>Text is augmented with STRONGDEP/STRONGPOS markers before vectorization. Bigram TF-IDF (20k features, sublinear TF) captures phrase-level patterns alongside single words.</p></div>
+        <div class="card insight-block"><div class="ib-icon">⚠️</div><h3>Limitations</h3><p>Educational tool only. Cannot detect sarcasm or cultural context. Always consult a licensed professional for clinical decisions.</p></div>
+      </div>
+    </section>
+
+    <!-- PRIVACY -->
+    <section id="privacy" class="section">
+      <div class="section-header"><h2>Privacy Protection</h2><p>Your mental health data is sensitive. Here's how MindLens protects it.</p></div>
+      <div class="privacy-grid">
+        <div class="card privacy-block"><div class="pb-icon">👤</div><h3>Account-Based History</h3><p>Your history is tied to your username and stored in server memory. It persists across browser sessions until the server restarts — no one else can see your data.</p></div>
+        <div class="card privacy-block"><div class="pb-icon">🔒</div><h3>PII Auto-Redaction</h3><p>Emails and phone numbers are detected and replaced before any processing. The original text is never stored.</p></div>
+        <div class="card privacy-block"><div class="pb-icon">🖥️</div><h3>Local Processing</h3><p>The ML model runs entirely on your local Flask server. Your text never reaches any third-party API or cloud service.</p></div>
+        <div class="card privacy-block"><div class="pb-icon">🚫</div><h3>Zero External Tracking</h3><p>No analytics, no third-party cookies, no fingerprinting. Your session is isolated to your account.</p></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Privacy Checklist</div>
+        <ul class="checklist">
+          <li>✅ Emails & phone numbers redacted before analysis</li>
+          <li>✅ History is per-user and not shared</li>
+          <li>✅ No external API calls — fully local</li>
+          <li>✅ No analytics or tracking scripts</li>
+          <li>✅ Server memory only — wipes on restart</li>
+        </ul>
+        <button class="btn-ghost danger" id="clearAllBtn">🗑 Clear My History</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+// ── Nav ───────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', e => {
+    e.preventDefault();
+    const t = item.dataset.section;
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    item.classList.add('active');
+    document.getElementById(t).classList.add('active');
+  });
+});
+
+// ── Word count ────────────────────────────────────────────────────────────────
+const ta = document.getElementById('thoughtInput');
+const wc = document.getElementById('wordCount');
+if (ta) {
+  const upd = () => { const n = ta.value.trim().split(/\s+/).filter(Boolean).length; wc.textContent = n+' word'+(n!==1?'s':''); };
+  ta.addEventListener('input', upd); upd();
+}
+
+// ── Popup ─────────────────────────────────────────────────────────────────────
+function closePopup() { const o = document.getElementById('popupOverlay'); if(o){ o.style.opacity='0'; setTimeout(()=>o.style.display='none',300); } }
+function openPopup()  { const o = document.getElementById('popupOverlay'); if(o){ o.style.display='flex'; setTimeout(()=>o.style.opacity='1',10); } }
+window.addEventListener('load', () => {
+  const o = document.getElementById('popupOverlay');
+  if(o){ setTimeout(()=>o.style.opacity='1',200); }
+});
+
+// ── Trend chart ───────────────────────────────────────────────────────────────
+{% if history and history|length >= 2 %}
+const ctx = document.getElementById('trendChart');
+if (ctx) {
+  const labels  = [{% for h in history %}"{{ h.time }}"{% if not loop.last %},{% endif %}{% endfor %}];
+  const rawData = [{% for h in history %}{{ h.probability }}{% if not loop.last %},{% endif %}{% endfor %}];
+  const avgData = [{% for p in trend_stats.chart %}{{ p.avg }}{% if not loop.last %},{% endif %}{% endfor %}];
+  const ptClr   = rawData.map(v => v<40?'#10b981':v<70?'#f59e0b':'#ef4444');
+  new Chart(ctx,{type:'line',data:{labels,datasets:[
+    {label:'Risk Score %',data:rawData,borderColor:'rgba(129,140,248,0.4)',backgroundColor:'rgba(129,140,248,0.07)',pointBackgroundColor:ptClr,pointBorderColor:ptClr,pointRadius:6,pointHoverRadius:9,tension:.4,fill:true,borderWidth:2},
+    {label:'Moving Avg',data:avgData,borderColor:'#818cf8',borderDash:[6,3],pointRadius:0,tension:.4,borderWidth:2,fill:false}
+  ]},options:{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#6c7086',font:{size:12}}},tooltip:{backgroundColor:'#1e1e2e',titleColor:'#cdd6f4',bodyColor:'#bac2de',callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y}%`}}},
+    scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#6c7086',callback:v=>v+'%'}},x:{grid:{display:false},ticks:{color:'#6c7086',maxRotation:0}}}}});
+}
+{% endif %}
+
+// ── Clear ─────────────────────────────────────────────────────────────────────
+async function doClear(){ await fetch('/clear',{method:'POST'}); window.location.href='/'; }
+const cb = document.getElementById('clearBtn');
+const ca = document.getElementById('clearAllBtn');
+if(cb) cb.addEventListener('click', doClear);
+if(ca) ca.addEventListener('click', doClear);
+
+// ── Animate ───────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  document.querySelectorAll('.factor-col').forEach((el,i)=>{
+    const t=el.style.height; el.style.height='0%';
+    setTimeout(()=>{ el.style.transition='height 0.8s cubic-bezier(0.34,1.56,0.64,1)'; el.style.height=t; },150+i*80);
+  });
+  document.querySelectorAll('.xai-fill').forEach((el,i)=>{
+    setTimeout(()=>{ el.style.transition='width 0.7s ease'; el.style.width=el.dataset.target+'%'; },200+i*55);
+  });
+  const arc=document.querySelector('.gauge-arc');
+  if(arc) arc.style.transition='stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)';
+});
+</script>
+</body>
+</html>

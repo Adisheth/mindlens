@@ -1,0 +1,8 @@
+{
+  "accuracy": 97.09,
+  "f1": 97.03,
+  "auc": 99.37,
+  "samples": 7731,
+  "features": 20000,
+  "model": "Ensemble LR+SVC v3"
+}
